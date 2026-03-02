@@ -1,0 +1,11 @@
+[project]
+name = "sa3-extractor"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "beautifulsoup4>=4.11.0",
+    "openpyxl>=3.0.0",
+    "pandas>=2.0.0",
+]
