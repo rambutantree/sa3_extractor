@@ -22,6 +22,9 @@ python answers_extractor.py assessments.zip --verbose
 
 This tool is designed to process assessment data exported from online assessment systems. It extracts student responses embedded in HTML files and matches them to their corresponding entries in a grading spreadsheet using reference IDs (typically UUIDs).
 
+Use SAXXX marking page to export the answers into zip file
+
+
 ## Features
 
 - ✅ **Smart Excel Reading**: Handles Excel files with corrupt data validation rules by reading raw XML
