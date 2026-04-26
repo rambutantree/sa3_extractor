@@ -23,8 +23,19 @@ from bs4 import BeautifulSoup
 
 # Constants
 EXCEL_NAMESPACE = {'ss': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
+EXCEL_SHARED_STRINGS_PATH = 'xl/sharedStrings.xml'
+EXCEL_SHEET1_PATH = 'xl/worksheets/sheet1.xml'
 SPREADSHEET_EXTENSIONS = ['.csv', '.xlsx', '.xls']
+HTML_EXTENSION = '.html'
 UUID_PATTERN = r'([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})'
+HEADER_KEYWORDS = ['reference', 'number']
+REFERENCE_COLUMN_KEYWORDS = ['reference', 'ref', 'number']
+MARKING_ANSWER_VAR = 'window.markingAnswer'
+MARKING_ANSWER_PATTERN = r'window\.markingAnswer\s*=\s*({.*?});'
+RESPONSE_FIELD = 'response'
+RESPONSE_COLUMN = 'Response'
+OUTPUT_SUFFIX = '_with_responses.csv'
+VERSION = '1.0.0'
 
 # Global verbosity flag
 VERBOSE = False
@@ -34,7 +45,7 @@ def _read_shared_strings(xlsx_zip: zipfile.ZipFile) -> list:
     """Read shared strings table from Excel file."""
     shared_strings = []
     try:
-        with xlsx_zip.open('xl/sharedStrings.xml') as ss_file:
+        with xlsx_zip.open(EXCEL_SHARED_STRINGS_PATH) as ss_file:
             ss_tree = ET.parse(ss_file)
             ss_root = ss_tree.getroot()
             
@@ -69,7 +80,7 @@ def _find_header_row(rows_data: list) -> int:
     """Find the row index containing column headers."""
     for idx, row in enumerate(rows_data):
         row_text = ' '.join(str(cell) if cell else '' for cell in row).lower()
-        if 'reference' in row_text and 'number' in row_text:
+        if all(keyword in row_text for keyword in HEADER_KEYWORDS):
             return idx
     return 0
 
@@ -99,7 +110,7 @@ def read_excel_from_zip_raw(xlsx_bytes: bytes) -> pd.DataFrame:
             shared_strings = _read_shared_strings(xlsx_zip)
             
             # Read first worksheet
-            with xlsx_zip.open('xl/worksheets/sheet1.xml') as sheet_file:
+            with xlsx_zip.open(EXCEL_SHEET1_PATH) as sheet_file:
                 sheet_tree = ET.parse(sheet_file)
                 sheet_root = sheet_tree.getroot()
                 
@@ -152,12 +163,12 @@ def extract_student_response_from_html(html_content: bytes) -> str:
         
         # Look for the script containing window.markingAnswer
         for script in soup.find_all('script'):
-            if not script.string or 'window.markingAnswer' not in script.string:
+            if not script.string or MARKING_ANSWER_VAR not in script.string:
                 continue
                 
             # Extract the JSON object from JavaScript
             match = re.search(
-                r'window\.markingAnswer\s*=\s*({.*?});',
+                MARKING_ANSWER_PATTERN,
                 script.string,
                 re.DOTALL
             )
@@ -168,11 +179,11 @@ def extract_student_response_from_html(html_content: bytes) -> str:
             data = json.loads(match.group(1))
             
             # The response field is a JSON-encoded string containing HTML
-            if 'response' not in data or not data['response']:
+            if RESPONSE_FIELD not in data or not data[RESPONSE_FIELD]:
                 continue
             
             # Parse the JSON-encoded response HTML
-            response_html = json.loads(data['response'])
+            response_html = json.loads(data[RESPONSE_FIELD])
             response_soup = BeautifulSoup(response_html, 'html.parser')
             
             # Remove hidden elements (like word count spans)
@@ -232,7 +243,7 @@ def find_spreadsheet_in_zip(zip_file: zipfile.ZipFile) -> Optional[str]:
 
 def find_html_files_in_zip(zip_file: zipfile.ZipFile) -> list:
     """Find all HTML files in the ZIP archive."""
-    return [f for f in zip_file.namelist() if f.lower().endswith('.html')]
+    return [f for f in zip_file.namelist() if f.lower().endswith(HTML_EXTENSION)]
 
 
 def load_spreadsheet(zip_file: zipfile.ZipFile, spreadsheet_file: str) -> pd.DataFrame:
@@ -277,7 +288,7 @@ def find_reference_column(df: pd.DataFrame) -> Optional[str]:
     """Find the column containing reference numbers/IDs."""
     for col in df.columns:
         col_lower = col.lower()
-        if 'reference' in col_lower or 'ref' in col_lower or 'number' in col_lower:
+        if any(keyword in col_lower for keyword in REFERENCE_COLUMN_KEYWORDS):
             return col
     return None
 
@@ -294,8 +305,8 @@ def match_responses_to_spreadsheet(df: pd.DataFrame, responses: Dict[str, str]) 
         Tuple of (updated DataFrame, number of matches)
     """
     # Add Response column if it doesn't exist
-    if 'Response' not in df.columns:
-        df['Response'] = ''
+    if RESPONSE_COLUMN not in df.columns:
+        df[RESPONSE_COLUMN] = ''
     
     # Find the reference column
     ref_column = find_reference_column(df)
@@ -315,13 +326,13 @@ def match_responses_to_spreadsheet(df: pd.DataFrame, responses: Dict[str, str]) 
         
         # Try exact match first
         if ref_value in responses:
-            df.at[idx, 'Response'] = responses[ref_value]
+            df.at[idx, RESPONSE_COLUMN] = responses[ref_value]
             matched += 1
         else:
             # Try extracting numbers for matching (fallback)
             ref_match = re.search(r'(\d+)', ref_value)
             if ref_match and ref_match.group(1) in responses:
-                df.at[idx, 'Response'] = responses[ref_match.group(1)]
+                df.at[idx, RESPONSE_COLUMN] = responses[ref_match.group(1)]
                 matched += 1
     
     return df, matched
@@ -381,7 +392,7 @@ def process_zip_file(zip_path: str, output_path: Optional[str] = None) -> Option
         # Determine output path
         if output_path is None:
             base_name = os.path.splitext(zip_path)[0]
-            output_path = f"{base_name}_with_responses.csv"
+            output_path = f"{base_name}{OUTPUT_SUFFIX}"
         
         # Save to CSV
         df.to_csv(output_path, index=False)
@@ -427,7 +438,7 @@ def parse_arguments():
     parser.add_argument(
         '--version',
         action='version',
-        version='%(prog)s 1.0.0'
+        version=f'%(prog)s {VERSION}'
     )
     
     return parser.parse_args()
