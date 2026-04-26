@@ -9,6 +9,13 @@ import sys
 import pandas as pd
 
 
+RESPONSE_COLUMN = 'Response'
+REFERENCE_COLUMN_KEYWORD = 'reference'
+MIN_RESPONSE_LENGTH = 20
+SUCCESS_RATE_THRESHOLD = 90
+SAMPLE_COUNT = 3
+
+
 def validate_output(csv_path):
     """Validate the extracted responses in the output CSV."""
     try:
@@ -25,19 +32,19 @@ def validate_output(csv_path):
     print("=" * 80)
     
     # Check if Response column exists
-    if 'Response' not in df.columns:
-        print("\n❌ ERROR: 'Response' column not found in output")
+    if RESPONSE_COLUMN not in df.columns:
+        print(f"\n❌ ERROR: '{RESPONSE_COLUMN}' column not found in output")
         print(f"Available columns: {', '.join(df.columns)}")
         return False
     
     # Calculate statistics
     total_rows = len(df)
-    responses_present = df['Response'].notna().sum()
-    responses_empty = df['Response'].isna().sum()
+    responses_present = df[RESPONSE_COLUMN].notna().sum()
+    responses_empty = df[RESPONSE_COLUMN].isna().sum()
     success_rate = (responses_present / total_rows * 100) if total_rows > 0 else 0
     
     # Response length statistics
-    response_lengths = df[df['Response'].notna()]['Response'].str.len()
+    response_lengths = df[df[RESPONSE_COLUMN].notna()][RESPONSE_COLUMN].str.len()
     
     print(f"\n✓ Total rows: {total_rows}")
     print(f"✓ Responses extracted: {responses_present}")
@@ -53,19 +60,19 @@ def validate_output(csv_path):
     
     # Show sample responses
     print("\n" + "=" * 80)
-    print("SAMPLE RESPONSES (first 3)")
+    print(f"SAMPLE RESPONSES (first {SAMPLE_COUNT})")
     print("=" * 80)
     
-    samples = df[df['Response'].notna()].head(3)
+    samples = df[df[RESPONSE_COLUMN].notna()].head(SAMPLE_COUNT)
     
     for idx, (_, row) in enumerate(samples.iterrows(), 1):
-        ref_col = next((col for col in df.columns if 'reference' in col.lower()), None)
+        ref_col = next((col for col in df.columns if REFERENCE_COLUMN_KEYWORD in col.lower()), None)
         ref_value = row[ref_col] if ref_col else "Unknown"
         
         print(f"\nSample {idx}:")
         print(f"  Reference: {str(ref_value)[:50]}...")
-        print(f"  Length: {len(row['Response'])} characters")
-        print(f"  Preview: {row['Response'][:150]}...")
+        print(f"  Length: {len(row[RESPONSE_COLUMN])} characters")
+        print(f"  Preview: {row[RESPONSE_COLUMN][:150]}...")
         print("-" * 80)
     
     # Check for potential issues
@@ -74,15 +81,15 @@ def validate_output(csv_path):
     print("=" * 80)
     
     # Very short responses
-    very_short = df[df['Response'].notna() & (df['Response'].str.len() < 20)]
+    very_short = df[df[RESPONSE_COLUMN].notna() & (df[RESPONSE_COLUMN].str.len() < MIN_RESPONSE_LENGTH)]
     if len(very_short) > 0:
-        print(f"\n⚠️  Warning: {len(very_short)} responses are very short (< 20 chars)")
+        print(f"\n⚠️  Warning: {len(very_short)} responses are very short (< {MIN_RESPONSE_LENGTH} chars)")
     else:
         print("\n✓ No suspiciously short responses")
     
     # Check success rate
-    if success_rate < 90:
-        print(f"⚠️  Warning: Success rate is below 90% ({success_rate:.1f}%)")
+    if success_rate < SUCCESS_RATE_THRESHOLD:
+        print(f"⚠️  Warning: Success rate is below {SUCCESS_RATE_THRESHOLD}% ({success_rate:.1f}%)")
     else:
         print(f"✓ Good success rate ({success_rate:.1f}%)")
     
